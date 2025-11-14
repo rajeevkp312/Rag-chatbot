@@ -1,36 +1,113 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+## RAG Chatbot (Next.js 16 + Vercel AI SDK v3 + OpenAI/OpenRouter + Pinecone)
 
-## Getting Started
+Modern streaming chat UI with Retrieval-Augmented Generation.
 
-First, run the development server:
+### Tech
+
+- Next.js App Router (v16)
+- TailwindCSS
+- Vercel AI SDK (`ai` v3)
+- `@ai-sdk/openai` provider
+- OpenAI or OpenRouter (chat + embeddings)
+- Pinecone (vector store)
+
+---
+
+## 1) Environment setup
+
+Create a Pinecone index with these settings:
+
+- Type: Dense (serverless)
+- Metric: cosine
+- Dimensions: 1536 (for `text-embedding-3-small`)
+
+Create `.env.local` (copy the template):
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp env.example .env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Fill values in `.env.local` (choose ONE of the following for LLM):
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+# Option A: Direct OpenAI
+OPENAI_API_KEY=your-openai-key
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+# Option B: OpenRouter (preferred if using OpenRouter keys)
+# Set your OpenRouter key; base URL is auto-set in code when this is present
+# OPENROUTER_API_KEY=your-openrouter-key
+# Optional override
+# OPENAI_BASE_URL=https://openrouter.ai/api/v1
 
-## Learn More
+PINECONE_API_KEY=your-pinecone-key
+PINECONE_INDEX=your-1536-dim-index
+PINECONE_NAMESPACE=default
+```
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## 2) Run
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm install
+npm run dev
+```
 
-## Deploy on Vercel
+Open http://localhost:3000 to view the chat UI.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Troubleshooting
+- Port in use: stop other Next.js dev processes or change port.
+- Turbopack panic or cache issues: stop dev server and delete `.next/`, then re-run `npm run dev`.
+- Env not applied: ensure `.env.local` is saved with no quotes/spaces and restart dev.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
+
+## 3) Ingest documents
+
+Use the ingestion API to embed and upsert your content to Pinecone.
+
+```bash
+curl -X POST http://localhost:3000/api/ingest \
+  -H "Content-Type: application/json" \
+  -d '{
+    "documents": [
+      {"text": "Pinecone is a vector database used for semantic search."},
+      {"text": "OpenAI text-embedding-3-small has 1536 dimensions."}
+    ]
+  }'
+```
+
+After ingesting, ask the chatbot questions about the content.
+
+---
+
+## 4) Project structure
+
+- `src/app/page.tsx` — Chat UI using `useChat` (streaming)
+- `src/app/api/chat/route.ts` — Streams model output with retrieved context
+- `src/app/api/ingest/route.ts` — Embeds and upserts docs to Pinecone
+- `src/lib/openai.ts` — OpenAI/OpenRouter provider + models (auto-selects OpenRouter when `OPENROUTER_API_KEY` is set)
+- `src/lib/pinecone.ts` — Pinecone client + namespaced index
+- `src/lib/rag.ts` — Embedding + Pinecone query to build context
+
+---
+
+## 5) Deploy (Vercel)
+
+1. Push to GitHub
+2. Import repo in Vercel
+3. Add Environment Variables in Vercel Dashboard:
+   - `OPENAI_API_KEY` (for direct OpenAI) or `OPENROUTER_API_KEY` (for OpenRouter)
+   - `OPENAI_BASE_URL` (optional; set to `https://openrouter.ai/api/v1` if using OpenRouter)
+   - `PINECONE_API_KEY`
+   - `PINECONE_INDEX`
+   - `PINECONE_NAMESPACE`
+4. Deploy
+
+---
+
+## Notes
+
+- Ensure Pinecone index dimension matches your embedding model.
+- If you change embedding models, recreate the index accordingly.
+- The chat uses `gpt-4o-mini` by default (OpenAI). When using OpenRouter, provider-qualified IDs are used (`openai/gpt-4o-mini`, `openai/text-embedding-3-small`).
